@@ -389,6 +389,9 @@ class TreeViewSet(TreeOwnerMixin, viewsets.ModelViewSet):
     def import_gedcom(self, request, pk=None):
         tree = self.get_object()
         self.check_tree(tree)
+        # Avant toute lecture du corps : le fichier est ensuite lu en entier en
+        # mémoire, et sans ce plafond un envoi multipart n'avait aucune limite.
+        limits.check_request_body(request)
 
         upload = request.FILES.get('file')
         if upload:

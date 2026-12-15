@@ -15,7 +15,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 
 from api import limits
-from api.models import Individual, MediaObject
+from api.models import ImportJob, Individual, MediaObject
 from api.providers import PersonResult
 
 from .helpers import FamilyTreeCase, _Response, ns
@@ -197,6 +197,23 @@ class ImportFournisseurTests(_Base):
 
     def test_taille_annoncee_mensongere_refusee(self):
         self.assertImportRefuse(self.importer(self.photo(b'p' * (LIMITE + 1), annonce=10)))
+
+
+@override_settings(MEDIA_MAX_BYTES=LIMITE)
+class ImportGedcomTests(_Base):
+    """L'import GEDCOM lit le fichier en entier en mémoire : même plafond de corps
+    que les médias, vérifié avant toute lecture (rapport de sécurité du 2026-12-16)."""
+
+    def test_corps_annonce_trop_gros_refuse_sans_etre_lu(self):
+        gedcom = SimpleUploadedFile('f.ged', b'0 HEAD\n0 TRLR\n', content_type='text/plain')
+        travaux_avant = ImportJob.objects.count()
+        with mock.patch('rest_framework.parsers.DjangoMultiPartParser') as parseur:
+            resp = self.alice.post(
+                f'/api/trees/{self.tree.pk}/import_gedcom/', {'file': gedcom}, format='multipart',
+                CONTENT_LENGTH=str(limits.body_max_bytes() + 1))
+        self.assertEqual(resp.status_code, 413, resp.content)
+        parseur.assert_not_called()
+        self.assertEqual(ImportJob.objects.count(), travaux_avant)
 
 
 @override_settings(MEDIA_MAX_BYTES=LIMITE)
