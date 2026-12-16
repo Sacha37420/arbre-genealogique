@@ -122,10 +122,10 @@ def _token() -> str:
             timeout=_TIMEOUT,
         )
     except requests.RequestException as exc:
-        raise StorageClientError(f'Keycloak injoignable : {exc}') from exc
+        raise StorageClientError(f'Keycloak injoignable ({type(exc).__name__})') from exc
     if resp.status_code != 200:
         raise StorageClientError(
-            f"Auth service account échouée (HTTP {resp.status_code}) : {resp.text[:200]}"
+            f"Auth service account échouée (HTTP {resp.status_code})"
         )
     data = resp.json()
     _token_cache['value'] = data['access_token']
@@ -170,10 +170,10 @@ def upload(relative_path: str, fileobj, filename: str, content_type: str = '',
             data={'relative_path': relative_path}, files=files, timeout=_TIMEOUT,
         )
     except requests.RequestException as exc:
-        raise StorageClientError(f'storage injoignable : {exc}') from exc
+        raise StorageClientError(f'storage injoignable ({type(exc).__name__})') from exc
     if resp.status_code != 201:
         raise StorageClientError(
-            f'Upload storage échoué (HTTP {resp.status_code}) : {resp.text[:200]}'
+            f'Upload storage échoué (HTTP {resp.status_code})'
         )
     return resp.json()
 
@@ -215,7 +215,7 @@ def download(relative_path: str, namespace: str | None = None) -> requests.Respo
             stream=True, timeout=_TIMEOUT,
         )
     except requests.RequestException as exc:
-        raise StorageClientError(f'storage injoignable : {exc}') from exc
+        raise StorageClientError(f'storage injoignable ({type(exc).__name__})') from exc
     if resp.status_code != 200:
         raise StorageClientError(f'Téléchargement storage échoué (HTTP {resp.status_code}).')
     return resp
@@ -228,7 +228,7 @@ def delete(relative_path: str, namespace: str | None = None) -> None:
             _files_url(namespace, f'content/{relative_path}'), headers=_headers(), timeout=_TIMEOUT,
         )
     except requests.RequestException as exc:
-        raise StorageClientError(f'storage injoignable : {exc}') from exc
+        raise StorageClientError(f'storage injoignable ({type(exc).__name__})') from exc
     if resp.status_code not in (204, 404):
         raise StorageClientError(f'Suppression storage échouée (HTTP {resp.status_code}).')
 
@@ -365,7 +365,7 @@ def _post_share(data: dict):
     try:
         return requests.post(_shares_url(), headers=_headers(), data=data, timeout=_TIMEOUT)
     except requests.RequestException as exc:
-        raise StorageClientError(f'storage injoignable : {exc}') from exc
+        raise StorageClientError(f'storage injoignable ({type(exc).__name__})') from exc
 
 
 def ensure_share(namespace: str) -> None:
@@ -402,7 +402,7 @@ def ensure_share(namespace: str) -> None:
         return
     except StorageClientError:
         pass
-    raise StorageClientError(f'Création du partage storage échouée (HTTP {resp.status_code}) : {resp.text[:200]}')
+    raise StorageClientError(f'Création du partage storage échouée (HTTP {resp.status_code})')
 
 
 def list_owned_shares() -> dict[str, str | None]:
@@ -436,7 +436,7 @@ def list_members(namespace: str) -> list[dict]:
             _shares_url(f'{namespace}/members/'), headers=_headers(), timeout=_TIMEOUT,
         )
     except requests.RequestException as exc:
-        raise StorageClientError(f'storage injoignable : {exc}') from exc
+        raise StorageClientError(f'storage injoignable ({type(exc).__name__})') from exc
     if resp.status_code != 200:
         raise StorageClientError(f'Lecture des membres storage échouée (HTTP {resp.status_code}).')
     return resp.json()
@@ -449,9 +449,9 @@ def set_member(namespace: str, email: str, role: str) -> None:
             data={'member_email': email, 'role': role}, timeout=_TIMEOUT,
         )
     except requests.RequestException as exc:
-        raise StorageClientError(f'storage injoignable : {exc}') from exc
+        raise StorageClientError(f'storage injoignable ({type(exc).__name__})') from exc
     if resp.status_code != 201:
-        raise StorageClientError(f'Ajout de membre storage échoué (HTTP {resp.status_code}) : {resp.text[:200]}')
+        raise StorageClientError(f'Ajout de membre storage échoué (HTTP {resp.status_code})')
 
 
 def remove_member(namespace: str, email: str) -> None:
@@ -460,7 +460,7 @@ def remove_member(namespace: str, email: str) -> None:
             _shares_url(f'{namespace}/members/{email}/'), headers=_headers(), timeout=_TIMEOUT,
         )
     except requests.RequestException as exc:
-        raise StorageClientError(f'storage injoignable : {exc}') from exc
+        raise StorageClientError(f'storage injoignable ({type(exc).__name__})') from exc
     if resp.status_code not in (204, 404):
         raise StorageClientError(f'Retrait de membre storage échoué (HTTP {resp.status_code}).')
 
