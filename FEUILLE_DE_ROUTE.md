@@ -55,11 +55,16 @@ du realm a accès à l'app.
 ## Lot 4 — Contrôles laissés par le chantier tests   ·   statut : à faire
 **Objectif :** solder les points « à l'attention de l'architecte » de `carto-arbre.md`.
 **Tâches :**
-- [ ] Chercher en base les références croisées entre arbres créées avant le correctif D3 (lecture seule), puis les corriger avec accord
+- [x] Chercher en base les références croisées entre arbres créées avant le correctif D3 (lecture seule), puis les corriger avec accord
+  — 2026-12-20 : contrôle générique en lecture seule (`manage.py shell` dans le conteneur en service) sur les
+  13 tables dont une clé étrangère mène à un arbre (personne, famille, événement, lieu, source, média, style…) :
+  **0 ligne incohérente**, rien à corriger.
 - [x] Ⓟ Faire tourner `KEYCLOAK_ADMIN_CLIENT_SECRET` : il a été affiché dans un terminal pendant le chantier — fait le 2026-11-01 (chantier « failles », F16 de `to_do_global.md`)
 - [ ] Ⓟ Donner une règle au drapeau `Individual.confidential` : il est exposé tel quel, aucune règle dans le code
+  — 2026-12-20 : aucune personne n'a le drapeau (0 / 17), aucun arbre public. Choix proposé au propriétaire :
+  masquer ces personnes aux destinataires d'un partage (le propriétaire seul les voit), ou retirer le drapeau.
 **Tests à passer avant de clore le lot :**
-- [ ] Requête de contrôle : 0 ligne
+- [x] Requête de contrôle : 0 ligne (2026-12-20)
 - [ ] Après rotation, l'envoi de média fonctionne toujours
 **Vérifié le :**
 
