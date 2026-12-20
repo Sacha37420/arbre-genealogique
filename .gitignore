@@ -14,3 +14,6 @@ dist/
 # Divers
 .DS_Store
 *.log
+
+# Réservé au cadriciel (app-sync.sh refuse un commit qui le suit)
+.keycloak-client-opts
