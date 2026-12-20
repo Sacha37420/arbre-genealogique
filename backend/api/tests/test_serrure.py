@@ -16,6 +16,7 @@ from .helpers import (
     ALICE,
     DAVE,
     FOREIGN_KEY,
+    RSA_KEY,
     FamilyTreeCase,
     LabTestCase,
     client_for,
@@ -75,6 +76,14 @@ class SerrureTests(LabTestCase):
 
     def test_jeton_expire_est_refuse(self):
         resp = bearer(make_token(ALICE, exp_in=-30)).get('/api/me/')
+        self.assertIn(resp.status_code, REFUS)
+        self.assertIn('Token invalide', resp.json()['detail'])
+
+    def test_jeton_sans_echeance_est_refuse(self):
+        # Bien signé, bon client, avec email, mais sans `exp` : PyJWT ne vérifie
+        # l'échéance que si elle est présente — ce jeton vaudrait pour toujours.
+        claims = {'azp': 'arbre-genealogique', 'email': ALICE}
+        resp = bearer(jwt.encode(claims, RSA_KEY, algorithm='RS256')).get('/api/me/')
         self.assertIn(resp.status_code, REFUS)
         self.assertIn('Token invalide', resp.json()['detail'])
 
