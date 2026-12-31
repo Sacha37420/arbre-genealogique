@@ -9,10 +9,12 @@ import hashlib
 import logging
 
 import requests
+from django.core.exceptions import SuspiciousFileOperation
 from django.db import transaction
 from django.db.models import Model, Q
 from django.http import HttpResponse, StreamingHttpResponse
 from django.utils import timezone
+from django.utils.text import get_valid_filename
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -376,8 +378,13 @@ class TreeViewSet(TreeOwnerMixin, viewsets.ModelViewSet):
         tree = self.get_object()
         content = GedcomExporter(tree).run()
         response = HttpResponse(content, content_type='text/vnd.familysearch.gedcom; charset=utf-8')
-        filename = f'{tree.name.replace(" ", "_")}.ged'
-        response['Content-Disposition'] = f'attachment; filename="{filename}"'
+        # Le nom est un texte libre : guillemets et retours à la ligne cassaient
+        # l'en-tête (un retour à la ligne y valait une erreur 500).
+        try:
+            nom = get_valid_filename(tree.name)
+        except SuspiciousFileOperation:
+            nom = 'arbre'
+        response['Content-Disposition'] = f'attachment; filename="{nom}.ged"'
         return response
 
     @extend_schema(

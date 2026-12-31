@@ -1,12 +1,13 @@
 """Règles métier : dates GEDCOM, familles, vivants/décédés, générations, styles
 conditionnels, import/export GEDCOM, fusion d'une fiche externe."""
 import datetime as dt
+import time
 from unittest import mock
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase
 
-from api.gedcom import parse_date
+from api.gedcom import parse_date, tokenize
 from api.graph import evaluate_condition, resolve_style
 from api.models import (
     DateModifier,
@@ -75,6 +76,19 @@ class DatesGedcomTests(SimpleTestCase):
                 self.assertTrue(p.phrase)
         self.assertEqual(parse_date('(vers la fin du règne)').phrase, 'vers la fin du règne')
 
+    def test_date_trop_longue_gardee_en_texte_sans_analyse(self):
+        # Plus longue que `Event.date_raw` : ce n'est pas une date, et les
+        # expressions « BET … AND » coûtaient le carré de sa longueur.
+        brut = 'BET 1830' + ' ' * 200 + 'AND 1835'
+        p = parse_date(brut)
+        self.assertEqual(p.modifier, DateModifier.PHRASE)
+        self.assertIsNone(p.start)
+        self.assertEqual(p.raw, brut)
+        # À la longueur du champ, la date est toujours analysée.
+        borne = 'BET 1830' + ' ' * (120 - len('BET 1830AND 1835')) + 'AND 1835'
+        self.assertEqual(len(borne), 120)
+        self.assertEqual(parse_date(borne).modifier, DateModifier.BETWEEN)
+
     def test_vide(self):
         for brut in ('', '   ', None):
             p = parse_date(brut)
@@ -95,6 +109,23 @@ class DatesGedcomTests(SimpleTestCase):
         self.assertEqual(split_name('Jean Baptiste Dupont'), ('Jean Baptiste', 'Dupont'))
         self.assertEqual(split_name('Madonna'), ('Madonna', ''))
         self.assertEqual(split_name('  '), ('', ''))
+
+
+class LectureGedcomTests(SimpleTestCase):
+    """Découpage du texte GEDCOM en nœuds."""
+
+    def test_cont_et_conc_prolongent_la_valeur(self):
+        noeud = tokenize('0 @N1@ NOTE debut\n1 CONC  suite\n1 CONT ligne 2\n1 CONC fin\n')[0]
+        self.assertEqual(noeud.value, 'debutsuite\nligne 2fin')
+
+    def test_beaucoup_de_conc_en_temps_lineaire(self):
+        # 20 000 lignes CONC (2 Mo) : plusieurs secondes quand chaque ligne
+        # recopiait toute la valeur déjà lue, quelques centièmes en temps linéaire.
+        texte = '0 @N1@ NOTE debut\n' + ('1 CONC ' + 'x' * 100 + '\n') * 20000
+        debut = time.monotonic()
+        noeud = tokenize(texte)[0]
+        self.assertLess(time.monotonic() - debut, 3)
+        self.assertEqual(len(noeud.value), len('debut') + 100 * 20000)
 
 
 class StylesConditionnelsTests(SimpleTestCase):
@@ -514,6 +545,15 @@ class GedcomTests(LabTestCase):
         self.assertEqual(resp.json()['counts'], {'individuals': 3, 'families': 1, 'events': 4,
                                                  'media': 0, 'sources': 1})
         self.assertEqual(Family.objects.get(tree=copie).children.count(), 1)
+
+    def test_export_nom_de_fichier_sans_caractere_d_en_tete(self):
+        self.tree.name = 'Les "Martin"\r\nX-Injecte: 1'
+        self.tree.save(update_fields=['name'])
+        export = self.alice.get(f'/api/trees/{self.tree.pk}/gedcom/')
+        self.assertEqual(export.status_code, 200)
+        self.assertEqual(export['Content-Disposition'],
+                         'attachment; filename="Les_MartinX-Injecte_1.ged"')
+        self.assertNotIn('X-Injecte', export)
 
     def test_import_en_fichier(self):
         resp = self.alice.post(f'/api/trees/{self.tree.pk}/import_gedcom/', {

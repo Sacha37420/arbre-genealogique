@@ -171,6 +171,10 @@ def _parse_simple(token: str) -> tuple[dt.date | None, dt.date | None, str]:
             return None, None, DatePrecision.NONE
 
 
+#: Longueur de `Event.date_raw` (models.py).
+MAX_DATE_LENGTH = 120
+
+
 def parse_date(raw: str) -> ParsedDate:
     """Analyse une valeur DATE GEDCOM sous toutes ses formes."""
     if not raw or not raw.strip():
@@ -179,6 +183,15 @@ def parse_date(raw: str) -> ParsedDate:
     value = raw.strip()
     result = ParsedDate(raw=value)
     upper = value.upper()
+
+    # Au-delà de la longueur de `Event.date_raw`, aucune date réelle : texte
+    # conservé tel quel, sans passer par les expressions ci-dessous (`BET … AND`,
+    # `FROM … TO`), dont le coût croît avec le carré de la longueur — une seule
+    # ligne DATE démesurée d'un GEDCOM importé bloquait un fil du serveur.
+    if len(value) > MAX_DATE_LENGTH:
+        result.modifier = DateModifier.PHRASE
+        result.phrase = value
+        return result
 
     # Texte libre entre parenthèses : « (vers la fin du règne) »
     if upper.startswith('(') and upper.endswith(')'):
@@ -297,6 +310,10 @@ def tokenize(text: str) -> list[Node]:
     """Transforme le texte GEDCOM en une forêt de Node (un par enregistrement de niveau 0)."""
     roots: list[Node] = []
     stack: list[Node] = []
+    # Morceaux des valeurs prolongées par CONT/CONC, joints à la fin : ajouter
+    # chaque ligne à la chaîne recopiait tout le texte déjà lu (coût quadratique,
+    # un import de quelques Mo de CONC bloquait un fil du serveur).
+    pieces: dict[int, tuple[Node, list[str]]] = {}
 
     for line in text.splitlines():
         if not line.strip():
@@ -317,7 +334,7 @@ def tokenize(text: str) -> list[Node]:
         if node.tag in ('CONT', 'CONC') and stack:
             parent = stack[-1]
             sep = '\n' if node.tag == 'CONT' else ''
-            parent.value = f'{parent.value}{sep}{node.value}'
+            pieces.setdefault(id(parent), (parent, [parent.value]))[1].append(f'{sep}{node.value}')
             continue
 
         del stack[level:]
@@ -327,6 +344,8 @@ def tokenize(text: str) -> list[Node]:
             stack[level - 1].children.append(node)
         stack.append(node)
 
+    for parent, parts in pieces.values():
+        parent.value = ''.join(parts)
     return roots
 
 
