@@ -332,6 +332,20 @@ class SynchronisationDesMembresTests(LabTestCase):
             storage_client.sync_tree_share(Tree.objects.get(pk=self.tree_id))
         self.assertEqual(len(self.storage.calls), avant)
 
+    def test_retrait_d_un_membre_encode_son_email_dans_l_url(self):
+        # Une adresse entre guillemets peut porter « / », « .. » ou « ? » : en
+        # clair dans le chemin, le DELETE du compte de service visait une autre
+        # route de storage que celle du membre.
+        bizarre = '"/../../x/?"@example.org'
+        self.membres()[bizarre] = 'read'
+        self.inviter(BOB, 'VIEWER')
+        retraits = [url for methode, url in self.storage.calls
+                    if methode == 'DELETE' and '/members/' in url]
+        self.assertEqual(retraits, [
+            f'http://storage.test/api/shares/{self.espace}/members/'
+            '%22%2F..%2F..%2Fx%2F%3F%22@example.org/',
+        ])
+
 
 class PhotoImporteeTests(FamilyTreeCase):
     """Troisième chemin d'écriture : le portrait rapatrié depuis un fournisseur."""
